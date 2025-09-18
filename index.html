@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Risikomanagement – Bewertungs-Tool</title>
+  <style>
+    :root{
+      --bg:#0b1020; --card:#121a2f; --muted:#9fb0d1; --text:#eaf1ff; --accent:#4ea1ff; --danger:#ff6b6b; --ok:#2ecc71; --warn:#f1c40f;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,#0a0f1f, #0f1730);font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Ubuntu,Arial,sans-serif;color:var(--text)}
+    header{padding:20px 24px;border-bottom:1px solid rgba(255,255,255,.08);backdrop-filter:saturate(140%) blur(6px);position:sticky;top:0;z-index:2;background:rgba(9,14,28,.75)}
+    h1{margin:0;font-size:clamp(20px,2.6vw,28px)}
+    .wrap{max-width:1200px;margin:28px auto;padding:0 16px}
+    .card{background:var(--card);border:1px solid rgba(255,255,255,.08);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
+    .toolbar .left{display:flex;gap:10px;align-items:center}
+    .toolbar button,.toolbar .right button{background:var(--accent);color:#061020;border:none;padding:10px 14px;border-radius:10px;font-weight:600;cursor:pointer;transition:.15s}
+    .toolbar button.secondary{background:transparent;color:var(--text);border:1px solid rgba(255,255,255,.2)}
+    .toolbar button:hover{transform:translateY(-1px);filter:brightness(1.05)}
+
+    table{width:100%;border-collapse:separate;border-spacing:0}
+    thead th{background:rgba(18,26,47,.95);backdrop-filter:blur(6px);padding-bottom:16px}
+    th, td{padding:12px 12px;border-bottom:1px solid rgba(255,255,255,.08);vertical-align:top}
+    th{font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left}
+
+    textarea{width:100%;resize:vertical;background:#0f1428;color:var(--text);border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:10px;font:inherit;display:block;margin-top:6px}
+    textarea.risk-input{min-height:120px}
+    textarea.remark-input{min-height:120px}
+
+    select, input[type="number"]{width:100%;background:#0f1428;color:var(--text);border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:8px 10px;font:inherit;display:block;margin-top:6px}
+    .num{max-width:120px}
+    .score{font-weight:700;margin-top:10px;display:inline-block}
+    .score.bad{color:var(--danger)}
+    .score.mid{color:var(--warn)}
+    .score.good{color:var(--ok)}
+    .muted{color:var(--muted);font-size:12px}
+    tfoot td{background:rgba(255,255,255,.03);position:sticky;bottom:0}
+    .sum{font-weight:800}
+    .row-actions{display:flex;gap:8px}
+    .icon-btn{background:transparent;border:1px solid rgba(255,255,255,.2);color:var(--text);padding:6px 10px;border-radius:8px;cursor:pointer}
+    .icon-btn:hover{border-color:var(--accent)}
+    .small{font-size:12px;color:var(--muted)}
+
+    @media (max-width:800px){
+      thead{display:none}
+      tr{display:block;border-bottom:1px solid rgba(255,255,255,.08);padding:10px 0}
+      td{display:block;margin-bottom:20px}
+      td::before{content:attr(data-label);display:block;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:12px;margin-bottom:6px}
+      .num{max-width:none}
+      textarea, select{width:100%}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Risikomanagement – Bewertungs-Tool</h1>
+    <div class="small">Bewerte Projektrisiken: Schadenhöhe (0–3) × Eintrittswahrscheinlichkeit (0–3) ⇒ Score (0–9). Texte max. 300 Zeichen.</div>
+  </header>
+
+  <div class="wrap">
+    <div class="card">
+      <div class="toolbar">
+        <div class="left">
+          <button id="addRowBtn" title="Neue Zeile hinzufügen">+ Risiko hinzufügen</button>
+          <button id="clearBtn" class="secondary" title="Tabelle leeren">Zurücksetzen</button>
+        </div>
+        <div class="right">
+          <button id="exportBtn" title="Daten als CSV exportieren">CSV exportieren</button>
+        </div>
+      </div>
+
+      <div style="overflow:auto">
+        <table id="riskTable" aria-label="Risikotabelle">
+          <thead>
+            <tr>
+              <th style="width:36px">#</th>
+              <th style="width:350px">Risiko <span class="muted">(max. 300 Zeichen)</span></th>
+              <th style="width:160px">Schadenhöhe <span class="muted">(0–3)</span></th>
+              <th style="width:200px">Eintrittswahrscheinlichkeit <span class="muted">(0–3)</span></th>
+              <th style="width:110px">Score</th>
+              <th>Bemerkungen <span class="muted">(max. 300 Zeichen)</span></th>
+              <th style="width:120px">Aktionen</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="4" class="sum">Gesamtrisiko (Summe Scores)</td>
+              <td id="totalScore" class="sum">0</td>
+              <td colspan="2"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+    <p class="small" style="margin-top:10px">Hinweis: Eingaben werden lokal im Browser (LocalStorage) gespeichert.</p>
+  </div>
+
+  <template id="rowTemplate">
+    <tr>
+      <td data-label="#" class="row-index"></td>
+      <td data-label="Risiko">
+        <textarea maxlength="300" placeholder="Risiko beschreiben… (max. 300 Zeichen)" aria-label="Risiko" class="risk-input"></textarea>
+      </td>
+      <td data-label="Schadenhöhe">
+        <select class="num impact" aria-label="Schadenhöhe">
+          <option value="0">0 – Null</option>
+          <option value="1">1 – gering</option>
+          <option value="2">2 – mittel</option>
+          <option value="3">3 – hoch</option>
+        </select>
+      </td>
+      <td data-label="Eintrittswahrscheinlichkeit">
+        <select class="num likelihood" aria-label="Eintrittswahrscheinlichkeit">
+          <option value="0">0 – keine</option>
+          <option value="1">1 – gering</option>
+          <option value="2">2 – mittel</option>
+          <option value="3">3 – hoch</option>
+        </select>
+      </td>
+      <td data-label="Score" class="score">0</td>
+      <td data-label="Bemerkungen">
+        <textarea maxlength="300" placeholder="Bemerkungen… (max. 300 Zeichen)" aria-label="Bemerkungen" class="remark-input"></textarea>
+      </td>
+      <td data-label="Aktionen" class="row-actions">
+        <button class="icon-btn up" title="Zeile nach oben">▲</button>
+        <button class="icon-btn down" title="Zeile nach unten">▼</button>
+        <button class="icon-btn del" title="Zeile löschen">Löschen</button>
+      </td>
+    </tr>
+  </template>
+
+  <script>
+    const tbody = document.getElementById('tbody');
+    const tmpl = document.getElementById('rowTemplate');
+    const totalEl = document.getElementById('totalScore');
+
+    function scoreClass(val){
+      if(val >= 6) return 'score bad';
+      if(val >= 3) return 'score mid';
+      return 'score good';
+    }
+
+    function recalc(){
+      let total = 0;
+      [...tbody.rows].forEach((tr,i)=>{
+        tr.querySelector('.row-index').textContent = i+1;
+        const impact = Number(tr.querySelector('.impact').value||0);
+        const like = Number(tr.querySelector('.likelihood').value||0);
+        const s = impact * like; // Score = Schadenhöhe × Eintrittswahrscheinlichkeit (0–9)
+        const sCell = tr.querySelector('.score');
+        sCell.textContent = s;
+        sCell.className = scoreClass(s);
+        total += s;
+      });
+      totalEl.textContent = total;
+      save();
+    }
+
+    function addRow(data={}){
+      const node = tmpl.content.firstElementChild.cloneNode(true);
+      const [riskTA, impactSel, likeSel, scoreCell, remarkTA] = [
+        node.querySelector('textarea[aria-label="Risiko"]'),
+        node.querySelector('.impact'),
+        node.querySelector('.likelihood'),
+        node.querySelector('.score'),
+        node.querySelector('textarea[aria-label="Bemerkungen"]')
+      ];
+      if(data.risk) riskTA.value = data.risk;
+      if(Number.isFinite(data.impact)) impactSel.value = String(data.impact);
+      if(Number.isFinite(data.like)) likeSel.value = String(data.like);
+      if(data.remark) remarkTA.value = data.remark;
+
+      node.addEventListener('input', (e)=>{
+        if(e.target.tagName === 'TEXTAREA') {
+          const max = Number(e.target.getAttribute('maxlength'));
+          if(e.target.value.length > max){
+            e.target.value = e.target.value.slice(0,max);
+          }
+        }
+        recalc();
+      });
+      node.querySelector('.impact').addEventListener('change', recalc);
+      node.querySelector('.likelihood').addEventListener('change', recalc);
+      node.querySelector('.del').addEventListener('click', ()=>{ node.remove(); recalc(); });
+      node.querySelector('.up').addEventListener('click', ()=>{ const prev=node.previousElementSibling; if(prev){ tbody.insertBefore(node, prev); recalc(); }});
+      node.querySelector('.down').addEventListener('click', ()=>{ const next=node.nextElementSibling; if(next){ tbody.insertBefore(next, node); recalc(); }});
+
+      tbody.appendChild(node);
+      recalc();
+    }
+
+    // Storage
+    const KEY = 'risk-table-v1';
+    function save(){
+      const data = [...tbody.rows].map(tr=>({
+        risk: tr.querySelector('textarea[aria-label="Risiko"]').value.trim(),
+        impact: Number(tr.querySelector('.impact').value||0),
+        like: Number(tr.querySelector('.likelihood').value||0),
+        remark: tr.querySelector('textarea[aria-label="Bemerkungen"]').value.trim()
+      }));
+      localStorage.setItem(KEY, JSON.stringify(data));
+    }
+    function load(){
+      try{
+        const arr = JSON.parse(localStorage.getItem(KEY)||'[]');
+        if(Array.isArray(arr) && arr.length){
+          arr.forEach(addRow);
+        } else {
+          addRow();
+        }
+      }catch{ addRow(); }
+    }
+
+    // Export CSV
+    function toCSV(){
+      const esc = (v)=> '"'+String(v||'').replaceAll('"','""')+'"';
+      const header = ['#','Risiko','Schadenhöhe (0-3)','Eintrittswahrscheinlichkeit (0-3)','Score','Bemerkungen'];
+      const rows = [...tbody.rows].map((tr,i)=>[
+        i+1,
+        tr.querySelector('textarea[aria-label="Risiko"]').value,
+        tr.querySelector('.impact').value,
+        tr.querySelector('.likelihood').value,
+        tr.querySelector('.score').textContent,
+        tr.querySelector('textarea[aria-label="Bemerkungen"]').value
+      ]);
+      const csv = [header, ...rows].map(r=>r.map(esc).join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'risiken.csv'; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Controls
+    document.getElementById('addRowBtn').addEventListener('click', ()=>addRow());
+    document.getElementById('clearBtn').addEventListener('click', ()=>{ if(confirm('Alle Einträge löschen?')){ tbody.innerHTML=''; recalc(); }});
+    document.getElementById('exportBtn').addEventListener('click', toCSV);
+
+    // Init
+    load();
+  </script>
+</body>
+</html>
